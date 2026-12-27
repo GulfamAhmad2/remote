@@ -1,0 +1,16 @@
+# Rayeen Remote v1.1.0 - Render free cloud blueprint.
+# Use this file when the GitHub repo root IS this server folder
+# (server.js, ws.js, adaptive.js, public/, package.json, render.yaml).
+services:
+  - type: web
+    name: rayeen-remote
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: NODE_VERSION
+        value: "20"

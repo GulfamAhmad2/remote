@@ -1,0 +1,40 @@
+{
+  "adminSalt": "bfaf87c460a51c4bb72413571d9a5b00",
+  "adminHash": "732f5ad72056c279e76d512d5e11aea22feac03a371495fac8884df6999f4fb25360e942b2a6dc78b6e78f458f7d735b2dca1fb737580065f5a017bb4f7d6ba4",
+  "devices": {
+    "RR-CP2R-SLVT": {
+      "id": "RR-CP2R-SLVT",
+      "name": "DESKTOP-UOD81DR",
+      "type": "windows",
+      "secretHash": "8fd535225228245cf0507a50c2d005f1fa24e7f2cf67325c7b404f47fc5d1f13",
+      "enrolledAt": "2026-12-27T09:41:12.407Z",
+      "os": "Windows 10 Pro (build 26100)",
+      "ip": "192.168.56.1",
+      "screen": {
+        "w": 1920,
+        "h": 1080
+      },
+      "agentVersion": "1.0.2",
+      "paused": false,
+      "lastSeen": "2026-12-27T09:41:42.446Z"
+    }
+  },
+  "removed": {},
+  "audit": [
+    {
+      "ts": "2026-12-27T09:41:12.407Z",
+      "event": "device_enrolled",
+      "detail": "DESKTOP-UOD81DR (RR-CP2R-SLVT, windows) registered automatically"
+    },
+    {
+      "ts": "2026-12-27T09:41:12.408Z",
+      "event": "device_online",
+      "detail": "DESKTOP-UOD81DR (RR-CP2R-SLVT)"
+    },
+    {
+      "ts": "2026-12-27T09:41:18.462Z",
+      "event": "admin_setup",
+      "detail": "Admin password created (first run)"
+    }
+  ]
+}
