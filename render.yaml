@@ -1,4 +1,4 @@
-# Rayeen Remote v1.1.0 - Render free cloud blueprint.
+# Rayeen Remote v1.3.1 - Render free cloud blueprint.
 # Use this file when the GitHub repo root IS this server folder
 # (server.js, ws.js, adaptive.js, public/, package.json, render.yaml).
 services:

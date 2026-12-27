@@ -1,6 +1,6 @@
 'use strict';
 /*
- * Rayeen Remote v1.1.0 - Server + Dashboard (worldwide / Render free cloud)
+ * Remote v1.3.1 - Server + Dashboard (worldwide / Render free cloud)
  * Node.js standard library only. No npm install, no downloads.
  * Admin password: ADMIN_PASSWORD env var on Render (survives restarts),
  * or first-run setup page for local use. Devices auto-register with a
@@ -16,13 +16,150 @@ const os = require('os');
 const { handleUpgrade } = require('./ws');
 const { AdaptiveController } = require('./adaptive');
 
-const VERSION = '1.1.0';
+const VERSION = '1.3.1';
 const PORT = parseInt(process.env.PORT || '8890', 10);
 const DATA_DIR = process.env.RR_DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'data.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const ADAPT_COOLDOWN = parseInt(process.env.RR_ADAPT_COOLDOWN_MS || '2000', 10);
 const ENV_ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
+// v1.3.1 limits / session resume
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;      // reject file_upload_start above this
+const MAX_CHUNK_DATA_CHARS = 256 * 1024;        // base64 chars per file chunk (64KB raw ~= 87K chars)
+const SESSION_RESUME_MS = parseInt(process.env.RR_SESSION_RESUME_MS || String(10 * 60 * 1000), 10);
+const CAPABILITY_KEYS = ['screen', 'control', 'files', 'cameraFront', 'cameraBack', 'mic', 'allFiles'];
+// Viewer -> host relay types. Relayed verbatim + stamped deviceId,
+// only while that viewer has an active session with the device.
+const VIEWER_RELAY_TYPES = new Set([
+  'file_list', 'file_download', 'file_upload_start', 'file_upload_chunk',
+  'file_upload_end', 'file_mkdir', 'file_rename', 'file_delete',
+  'camera_start', 'camera_stop', 'mic_start', 'mic_stop',
+  'unlock_pin', 'unlock_password', 'wake_screen'
+]);
+// Host -> viewer relay types. Relayed verbatim + stamped deviceId.
+const HOST_RELAY_TYPES = new Set([
+  'file_list_result', 'file_download_start', 'file_download_chunk',
+  'file_download_end', 'file_result', 'camera_frame', 'mic_chunk',
+  'lock_state', 'capability_update'
+]);
+
+function sanitizeCapabilities(input) {
+  if (!input || typeof input !== 'object') return null;
+  const out = {};
+  for (const k of CAPABILITY_KEYS) out[k] = !!input[k];
+  return out;
+}
+function sanitizePermissions(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const out = {};
+  for (const k of Object.keys(input).slice(0, 40)) {
+    const v = input[k];
+    if (typeof v === 'boolean') out[String(k).slice(0, 60)] = v;
+    else if (typeof v === 'string') out[String(k).slice(0, 60)] = v.slice(0, 120);
+  }
+  return out;
+}
+
+// ---------- Connect Key (v1.3.1) ----------
+// Short key shown on the device screen next to its ID. Derived from the
+// SHA-256 of the device secret, so the host (knows the secret) and the
+// server (stores only the secret hash, including for removed devices)
+// compute the same key. The raw secret and the key are never sent to the
+// dashboard, logged, or audited.
+const CONNECT_KEY_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function connectKeyForSecretHash(secretHash) {
+  if (!secretHash) return '';
+  const digest = crypto.createHash('sha256')
+    .update('remote-connect-key-v1:' + String(secretHash)).digest();
+  let key = '';
+  for (let i = 0; i < 8; i++) key += CONNECT_KEY_ALPHABET[digest[i] % CONNECT_KEY_ALPHABET.length];
+  return key.slice(0, 4) + '-' + key.slice(4);
+}
+function normalizeConnectKey(value) {
+  return String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+function connectKeyMatches(secretHash, supplied) {
+  const expected = normalizeConnectKey(connectKeyForSecretHash(secretHash));
+  const given = normalizeConnectKey(supplied);
+  if (!expected || given.length !== expected.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(given));
+}
+// Removed-device tombstones used to be a bare secretHash string; v1.3.1
+// keeps name/type/dates too so the dashboard can list removed devices and
+// add them back with ID + Connect Key. Normalise old records on load/use.
+function normalizeRemovedRecord(id, value) {
+  if (!value) return null;
+  if (typeof value === 'string') {
+    return { id, secretHash: value, name: 'Removed device', type: 'windows',
+      removedAt: null, lastAttemptAt: null };
+  }
+  if (typeof value === 'object') {
+    return {
+      id,
+      secretHash: value.secretHash || value.tokenHash || '',
+      name: String(value.name || 'Removed device').slice(0, 80),
+      type: value.type === 'android' ? 'android' : 'windows',
+      os: String(value.os || '').slice(0, 120),
+      screen: value.screen && value.screen.w ? { w: value.screen.w | 0, h: value.screen.h | 0 } : null,
+      battery: value.battery != null ? (value.battery | 0) : null,
+      agentVersion: String(value.agentVersion || '').slice(0, 20),
+      capabilities: value.capabilities || null,
+      permissions: value.permissions || null,
+      enrolledAt: value.enrolledAt || null,
+      lastSeen: value.lastSeen || null,
+      removedAt: value.removedAt || null,
+      lastAttemptAt: value.lastAttemptAt || null,
+      lastAuditAt: value.lastAuditAt || null
+    };
+  }
+  return null;
+}
+function removedPublic(rec) {
+  // Never expose secretHash (or anything the Connect Key derives from).
+  return {
+    id: rec.id, name: rec.name, type: rec.type, os: rec.os || '',
+    removedAt: rec.removedAt || null,
+    lastAttemptAt: rec.lastAttemptAt || null,
+    lastSeen: rec.lastSeen || null
+  };
+}
+// Add-back key attempts: 5 wrong tries for one IP+device locks for 5 min.
+const addKeyFails = new Map(); // ip|deviceId -> { count, lockedUntil }
+function addKeyLocked(key) {
+  const rec = addKeyFails.get(key);
+  return !!(rec && rec.lockedUntil > Date.now());
+}
+function noteAddKeyFail(key) {
+  const rec = addKeyFails.get(key) || { count: 0, lockedUntil: 0 };
+  rec.count++;
+  if (rec.count >= 5) { rec.lockedUntil = Date.now() + 5 * 60 * 1000; rec.count = 0; }
+  addKeyFails.set(key, rec);
+}
+
+// Apply capabilities/locked/permissions from hello, heartbeat or
+// capability_update. Returns true when anything visible changed.
+// Missing fields keep the previous value; old hosts that never send them
+// keep capabilities=null, which the dashboard treats as "feature hidden"
+// (screen/control assumed, files/camera/mic hidden).
+function applyDeviceMeta(rec, msg) {
+  let changed = false;
+  if (msg.capabilities != null) {
+    const caps = sanitizeCapabilities(msg.capabilities);
+    if (caps && JSON.stringify(caps) !== JSON.stringify(rec.capabilities || null)) {
+      rec.capabilities = caps; changed = true;
+    }
+  }
+  if (msg.permissions != null) {
+    const perms = sanitizePermissions(msg.permissions);
+    if (perms && JSON.stringify(perms) !== JSON.stringify(rec.permissions || null)) {
+      rec.permissions = perms; changed = true;
+    }
+  }
+  if (msg.locked != null && !!msg.locked !== !!rec.locked) {
+    rec.locked = !!msg.locked; changed = true;
+  }
+  return changed;
+}
 
 // ---------- persistent store ----------
 function randomId() {
@@ -81,8 +218,12 @@ function loadStore() {
   }
   if (!store.devices) store.devices = {};
   if (!store.removed) store.removed = {};
+  for (const id of Object.keys(store.removed)) {
+    const rec = normalizeRemovedRecord(id, store.removed[id]);
+    if (rec && rec.secretHash) store.removed[id] = rec; else delete store.removed[id];
+  }
   if (!store.audit) store.audit = [];
-  delete store.enrollmentKey; // v1.1.0: no enrollment key anywhere
+  delete store.enrollmentKey; // no enrollment key anywhere
 }
 let saveTimer = null;
 function saveStore() {
@@ -108,7 +249,7 @@ function audit(event, detail) {
 // ---------- runtime state ----------
 const hosts = new Map();    // deviceId -> WsConnection
 const viewers = new Set();  // viewer WsConnections (dashboard)
-const sessions = new Map(); // deviceId -> { viewer, controller, startedAt, frameSentAt:Map, bytesWindow }
+const sessions = new Map(); // deviceId -> { viewer, controller, startedAt, frameSentAt:Map, bytesWindow, pending, pendingTimer }
 const adminSessions = new Map(); // token -> expiry
 
 function devicePublic(rec) {
@@ -117,7 +258,11 @@ function devicePublic(rec) {
   return {
     id: rec.id, name: rec.name, type: rec.type, os: rec.os || '',
     ip: rec.ip || '', online, paused: !!rec.paused,
-    inSession: !!sess, lastSeen: rec.lastSeen || null,
+    inSession: !!sess, sessionPending: !!(sess && sess.pending),
+    capabilities: rec.capabilities || null,
+    locked: !!rec.locked,
+    permissions: rec.permissions || null,
+    lastSeen: rec.lastSeen || null,
     screen: rec.screen || null,
     battery: rec.battery != null ? rec.battery : null,
     agentVersion: rec.agentVersion || '',
@@ -127,16 +272,21 @@ function devicePublic(rec) {
 function statePayload() {
   const devices = Object.values(store.devices).map(devicePublic)
     .sort((a, b) => (b.online - a.online) || String(a.name).localeCompare(String(b.name)));
+  const removedDevices = Object.values(store.removed)
+    .map(removedPublic)
+    .sort((a, b) => String(b.removedAt || '').localeCompare(String(a.removedAt || '')));
   return {
     version: VERSION,
     needsSetup: !adminPasswordSet(),
     devices,
+    removedDevices,
     stats: {
       total: devices.length,
       online: devices.filter(d => d.online).length,
       offline: devices.filter(d => !d.online).length,
       windows: devices.filter(d => d.type === 'windows').length,
-      android: devices.filter(d => d.type === 'android').length
+      android: devices.filter(d => d.type === 'android').length,
+      removed: removedDevices.length
     },
     audit: store.audit.slice(-100).reverse()
   };
@@ -194,6 +344,22 @@ async function handleHttp(req, res) {
     fs.readFile(file, (err, data) => {
       if (err) { res.writeHead(500); res.end('Dashboard file missing'); return; }
       res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
+      res.end(data);
+    });
+    return;
+  }
+  if (p === '/viewer-math.js') {
+    fs.readFile(path.join(PUBLIC_DIR, 'viewer-math.js'), (err, data) => {
+      if (err) { res.writeHead(404); res.end('Not found'); return; }
+      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
+      res.end(data);
+    });
+    return;
+  }
+  if (p === '/favicon.png' || p === '/favicon.ico') {
+    fs.readFile(path.join(PUBLIC_DIR, 'favicon.png'), (err, data) => {
+      if (err) { res.writeHead(404); res.end('Not found'); return; }
+      res.writeHead(200, { 'Content-Type': MIME['.png'], 'Cache-Control': 'public, max-age=86400' });
       res.end(data);
     });
     return;
@@ -261,14 +427,83 @@ async function handleHttp(req, res) {
       if (!rec) return sendJson(res, 404, { error: 'Device not found.' });
       endSession(rec.id, 'device removed');
       const host = hosts.get(rec.id);
-      if (host) { host.sendJson({ type: 'removed' }); host.close(1000); hosts.delete(rec.id); }
+      if (host) {
+        host.sendJson({ type: 'removed',
+          error: 'Removed from dashboard - waiting to be added' });
+        host.close(1000); hosts.delete(rec.id);
+      }
       // Tombstone: the same device (same ID + secret) cannot silently
-      // re-register after deletion. Reinstall / clear app data to return.
-      store.removed[rec.id] = rec.secretHash || rec.tokenHash || '';
+      // re-register after deletion. It can be added back from the
+      // dashboard with its ID + Connect Key (shown on the device screen);
+      // the host keeps retrying, so it reconnects by itself after that.
+      store.removed[rec.id] = normalizeRemovedRecord(rec.id, {
+        secretHash: rec.secretHash || rec.tokenHash || '',
+        name: rec.name, type: rec.type, os: rec.os || '',
+        screen: rec.screen || null, battery: rec.battery,
+        agentVersion: rec.agentVersion || '',
+        capabilities: rec.capabilities || null,
+        permissions: rec.permissions || null,
+        enrolledAt: rec.enrolledAt || null,
+        lastSeen: rec.lastSeen || null,
+        removedAt: new Date().toISOString(),
+        lastAttemptAt: null, lastAuditAt: null
+      });
       delete store.devices[rec.id];
       saveStore();
       audit('device_removed', rec.name + ' (' + rec.id + ') removed from dashboard');
       return sendJson(res, 200, { ok: true });
+    }
+    if (p === '/api/devices/add' && req.method === 'POST') {
+      // Add a removed device back with the ID + Connect Key from its
+      // screen. Admin login required (checked above). The key is verified
+      // against the stored secret hash and is never logged or audited.
+      const body = await readBody(req);
+      const deviceId = String(body.deviceId || '').trim().toUpperCase();
+      const suppliedKey = String(body.connectKey || '');
+      const failKey = clientIp(req) + '|' + deviceId;
+      const genericError = 'Device not found - check the ID and key on the device screen.';
+      if (addKeyLocked(failKey)) {
+        return sendJson(res, 429, { error: 'Too many wrong attempts. Wait 5 minutes and try again.' });
+      }
+      const fail = () => {
+        noteAddKeyFail(failKey);
+        audit('device_add_failed', 'Add device failed for ' + (deviceId || '(no ID)'));
+        return sendJson(res, 404, { error: genericError });
+      };
+      if (!/^RR-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(deviceId)) return fail();
+      const existing = store.devices[deviceId];
+      if (existing) {
+        if (!connectKeyMatches(existing.secretHash || existing.tokenHash || '', suppliedKey)) return fail();
+        addKeyFails.delete(failKey);
+        return sendJson(res, 200, { ok: true, alreadyAdded: true,
+          device: devicePublic(existing) });
+      }
+      const removedRec = normalizeRemovedRecord(deviceId, store.removed[deviceId]);
+      if (!removedRec || !removedRec.secretHash) return fail();
+      if (!connectKeyMatches(removedRec.secretHash, suppliedKey)) return fail();
+      addKeyFails.delete(failKey);
+      delete store.removed[deviceId];
+      // Restore an offline placeholder right away; the host is retrying
+      // registration and will come Online by itself within a minute.
+      const restored = {
+        id: deviceId, name: removedRec.name, type: removedRec.type,
+        secretHash: removedRec.secretHash,
+        os: removedRec.os || '', ip: '',
+        screen: removedRec.screen || null,
+        battery: removedRec.battery,
+        agentVersion: removedRec.agentVersion || '',
+        capabilities: removedRec.capabilities || null,
+        permissions: removedRec.permissions || null,
+        locked: false, paused: false,
+        enrolledAt: removedRec.enrolledAt || new Date().toISOString(),
+        lastSeen: removedRec.lastSeen || removedRec.removedAt || null
+      };
+      store.devices[deviceId] = restored;
+      saveStore();
+      audit('device_added_back', restored.name + ' (' + deviceId + ') added back with Connect Key');
+      broadcastState();
+      return sendJson(res, 200, { ok: true, alreadyAdded: false,
+        device: devicePublic(restored) });
     }
     return sendJson(res, 404, { error: 'Unknown API.' });
   }
@@ -280,12 +515,56 @@ async function handleHttp(req, res) {
 function endSession(deviceId, reason) {
   const sess = sessions.get(deviceId);
   if (!sess) return;
+  if (sess.pendingTimer) { clearTimeout(sess.pendingTimer); sess.pendingTimer = null; }
   sessions.delete(deviceId);
   const host = hosts.get(deviceId);
   if (host) host.sendJson({ type: 'session_stop', reason: reason || '' });
   const rec = store.devices[deviceId];
   audit('session_end', (rec ? rec.name : deviceId) + ' (' + deviceId + ')' + (reason ? ' - ' + reason : ''));
   broadcastState();
+}
+// Host dropped mid-session: keep the session pending so it resumes
+// automatically when the same device reconnects. Viewer disconnect (or the
+// resume timeout) ends it for real.
+function markSessionPending(deviceId, silent) {
+  const sess = sessions.get(deviceId);
+  if (!sess || sess.pending) return;
+  if (!sess.viewer.open) { endSession(deviceId, 'dashboard closed'); return; }
+  sess.pending = true;
+  sess.pendingSince = Date.now();
+  if (!silent) sess.viewer.sendJson({ type: 'host_away', deviceId });
+  if (sess.pendingTimer) clearTimeout(sess.pendingTimer);
+  sess.pendingTimer = setTimeout(() => {
+    const s = sessions.get(deviceId);
+    if (s && s.pending) {
+      if (s.viewer.open) s.viewer.sendJson({ type: 'error', deviceId, error: 'Device did not reconnect in time. Session ended.' });
+      endSession(deviceId, 'device did not reconnect in time');
+    }
+  }, SESSION_RESUME_MS);
+  if (sess.pendingTimer.unref) sess.pendingTimer.unref();
+  broadcastState();
+}
+// Same device reconnected (hello, same ID + secret) with a pending session:
+// restart streaming on the host and tell the viewer it is back.
+function resumeSessionIfPending(deviceId) {
+  const sess = sessions.get(deviceId);
+  const host = hosts.get(deviceId);
+  const rec = store.devices[deviceId];
+  if (!sess || !host || !rec) return false;
+  if (rec.paused) { endSession(deviceId, 'paused on host'); return false; }
+  if (!sess.viewer.open) { endSession(deviceId, 'dashboard closed'); return false; }
+  const wasPending = !!sess.pending;
+  if (sess.pendingTimer) { clearTimeout(sess.pendingTimer); sess.pendingTimer = null; }
+  sess.pending = false;
+  sess.pendingSince = null;
+  const q = sess.controller.current();
+  host.sendJson({ type: 'session_start', mode: q.mode, scale: q.scale, quality: q.quality, fps: q.fps, resumed: wasPending });
+  if (wasPending) {
+    sess.viewer.sendJson({ type: 'host_back', deviceId, device: devicePublic(rec), quality: q });
+    audit('session_resumed', 'Remote session resumed after reconnect: ' + rec.name + ' (' + deviceId + ')');
+  }
+  broadcastState();
+  return wasPending;
 }
 function sendQuality(deviceId) {
   const sess = sessions.get(deviceId);
@@ -317,15 +596,39 @@ function handleHost(conn) {
       const deviceIdIn = String(msg.deviceId || '');
       const secret = String(msg.deviceSecret || msg.deviceToken || '');
       if (!/^RR-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(deviceIdIn) || secret.length < 32) {
-        conn.sendJson({ type: 'error', error: 'Device identity missing. Update the host app to v1.1.0.' });
+        conn.sendJson({ type: 'error', error: 'Device identity missing. Update the host app to v1.3.1.' });
         audit('register_rejected', name + ' sent no valid device identity from ' + conn.remoteAddress);
         conn.close(1008);
         return;
       }
       const secretHash = crypto.createHash('sha256').update(secret).digest('hex');
-      if (store.removed[deviceIdIn]) {
-        conn.sendJson({ type: 'error', error: 'This device was removed from the dashboard.' });
-        audit('register_rejected', name + ' (' + deviceIdIn + ') was removed from the dashboard');
+      const removedRec = normalizeRemovedRecord(deviceIdIn, store.removed[deviceIdIn]);
+      if (removedRec) {
+        if (removedRec.secretHash !== secretHash) {
+          conn.sendJson({ type: 'error', error: 'Device identity does not match this ID.' });
+          audit('register_rejected', name + ' (' + deviceIdIn + ') presented a wrong device secret from ' + conn.remoteAddress);
+          conn.close(1008);
+          return;
+        }
+        // Correct device, but removed: stay out until the admin adds it
+        // back with ID + Connect Key. The host retries periodically, so
+        // re-adding takes effect without touching the device. Audit at
+        // most once per 10 minutes so retries do not flood the log.
+        removedRec.name = name;
+        removedRec.type = type;
+        removedRec.lastAttemptAt = new Date().toISOString();
+        store.removed[deviceIdIn] = removedRec;
+        const lastAudit = removedRec.lastAuditAt ? Date.parse(removedRec.lastAuditAt) : 0;
+        if (Date.now() - lastAudit > 10 * 60 * 1000) {
+          removedRec.lastAuditAt = new Date().toISOString();
+          saveSoon();
+          audit('register_rejected', name + ' (' + deviceIdIn + ') was removed from the dashboard');
+        } else {
+          saveSoon();
+          broadcastState();
+        }
+        conn.sendJson({ type: 'removed',
+          error: 'Removed from dashboard - waiting to be added' });
         conn.close(1008);
         return;
       }
@@ -348,9 +651,10 @@ function handleHost(conn) {
         store.devices[deviceIdIn] = rec;
         audit('device_enrolled', name + ' (' + deviceIdIn + ', ' + type + ') registered automatically');
       }
-      // Same device reconnecting replaces the old socket.
+      // Same device reconnecting replaces the old socket. An active viewer
+      // session is kept (marked pending) and resumed below, not ended.
       const old = hosts.get(rec.id);
-      if (old && old !== conn) { endSession(rec.id, 'device reconnected'); old.close(1000); }
+      if (old && old !== conn) { markSessionPending(rec.id, true); old.close(1000); }
 
       rec.name = name; rec.type = type;
       rec.os = String(msg.os || '').slice(0, 120);
@@ -359,6 +663,7 @@ function handleHost(conn) {
       rec.battery = msg.battery != null ? (msg.battery | 0) : rec.battery;
       rec.agentVersion = String(msg.agentVersion || '').slice(0, 20);
       rec.paused = !!msg.paused;
+      applyDeviceMeta(rec, msg);
       rec.lastSeen = new Date().toISOString();
       saveSoon();
       deviceId = rec.id;
@@ -368,6 +673,7 @@ function handleHost(conn) {
       log('Host online: ' + rec.name + ' (' + deviceId + ')');
       audit('device_online', rec.name + ' (' + deviceId + ')');
       broadcastState();
+      resumeSessionIfPending(deviceId);
       return;
     }
 
@@ -378,13 +684,28 @@ function handleHost(conn) {
     if (msg.type === 'heartbeat') {
       if (msg.battery != null) rec.battery = msg.battery | 0;
       if (msg.screen && msg.screen.w) rec.screen = { w: msg.screen.w | 0, h: msg.screen.h | 0 };
+      let changed = applyDeviceMeta(rec, msg);
       if (msg.paused != null && !!msg.paused !== !!rec.paused) {
         rec.paused = !!msg.paused;
         if (rec.paused) endSession(deviceId, 'paused on host');
-        broadcastState();
+        changed = true;
       }
+      if (changed) broadcastState();
       saveSoon();
       conn.sendJson({ type: 'heartbeat_ack', ts: Date.now() });
+    } else if (HOST_RELAY_TYPES.has(msg.type)) {
+      // v1.3.1 host -> viewer relay. Chunk size cap protects the viewer
+      // and this server; file contents are never logged or audited.
+      const dataCap = msg.type === 'file_download_chunk' ? MAX_CHUNK_DATA_CHARS : MAX_CHUNK_DATA_CHARS * 4;
+      if ((msg.type === 'file_download_chunk' || msg.type === 'camera_frame' || msg.type === 'mic_chunk') &&
+          typeof msg.data === 'string' && msg.data.length > dataCap) {
+        log('Dropped oversized ' + msg.type + ' from ' + deviceId);
+        return;
+      }
+      const metaChanged = applyDeviceMeta(rec, msg);
+      if (metaChanged) { saveSoon(); broadcastState(); }
+      const sess = sessions.get(deviceId);
+      if (sess && sess.viewer.open) sess.viewer.sendJson(Object.assign({}, msg, { deviceId }));
     } else if (msg.type === 'frame') {
       const sess = sessions.get(deviceId);
       if (!sess || !sess.viewer.open) return;
@@ -412,7 +733,8 @@ function handleHost(conn) {
     clearTimeout(helloTimer);
     if (deviceId && hosts.get(deviceId) === conn) {
       hosts.delete(deviceId);
-      endSession(deviceId, 'device went offline');
+      // Keep an active viewer session pending for automatic resume.
+      markSessionPending(deviceId);
       const rec = store.devices[deviceId];
       if (rec) { rec.lastSeen = new Date().toISOString(); saveSoon(); }
       log('Host offline: ' + deviceId);
@@ -444,6 +766,7 @@ function handleViewer(conn) {
       }
       if (myDevice && myDevice !== msg.deviceId) endSession(myDevice, 'viewer switched device');
       const existing = sessions.get(msg.deviceId);
+      if (existing && existing.pendingTimer) { clearTimeout(existing.pendingTimer); existing.pendingTimer = null; }
       if (existing && existing.viewer !== conn) {
         if (existing.viewer.open) existing.viewer.sendJson({ type: 'session_taken', deviceId: msg.deviceId });
         endSession(msg.deviceId, 'taken over by another dashboard');
@@ -451,7 +774,8 @@ function handleViewer(conn) {
       const controller = new AdaptiveController({ cooldownMs: ADAPT_COOLDOWN });
       sessions.set(msg.deviceId, {
         viewer: conn, controller, startedAt: Date.now(),
-        frameSentAt: new Map(), bytesWindow: []
+        frameSentAt: new Map(), bytesWindow: [],
+        pending: false, pendingTimer: null, pendingSince: null
       });
       myDevice = msg.deviceId;
       const q = controller.current();
@@ -472,6 +796,46 @@ function handleViewer(conn) {
     if (msg.type === 'disconnect') {
       if (deviceId) endSession(deviceId, 'viewer disconnected');
       if (myDevice === deviceId) myDevice = null;
+      return;
+    }
+
+    // v1.3.1 viewer -> host relay (files / camera / mic / unlock / wake).
+    // Only with an active session owned by this viewer. PIN/password values
+    // are relayed once and NEVER stored, logged or audited.
+    if (VIEWER_RELAY_TYPES.has(msg.type)) {
+      if (!sess || sess.viewer !== conn || !rec) return;
+      const fileError = (error, action) => conn.sendJson({
+        type: 'file_result', deviceId, reqId: msg.reqId, ok: false, error, action: action || msg.type
+      });
+      if (!host) {
+        if (msg.type.indexOf('file_') === 0) fileError('Device is offline. Wait for it to reconnect.');
+        else conn.sendJson({ type: 'error', deviceId, error: 'Device is offline. Wait for it to reconnect.' });
+        return;
+      }
+      if (msg.type === 'file_upload_start' && Number(msg.size) > MAX_UPLOAD_BYTES) {
+        fileError('File is too large. Maximum upload size is 50 MB.', 'upload');
+        audit('file_upload_rejected', rec.name + ' (' + deviceId + '): upload over 50 MB rejected (' + String(msg.name || '').slice(0, 120) + ')');
+        return;
+      }
+      if (msg.type === 'file_upload_chunk' && typeof msg.data === 'string' && msg.data.length > MAX_CHUNK_DATA_CHARS) {
+        fileError('Upload chunk too large.', 'upload');
+        return;
+      }
+      if (msg.type === 'camera_start' && msg.facing !== 'front' && msg.facing !== 'back') return;
+      host.sendJson(Object.assign({}, msg, { deviceId }));
+      // Audit trail: paths are fine, file contents and secrets never are.
+      const where = rec.name + ' (' + deviceId + ')';
+      if (msg.type === 'file_download') audit('file_download', where + ': download ' + String(msg.path || '').slice(0, 300));
+      else if (msg.type === 'file_upload_start') audit('file_upload', where + ': upload ' + String(msg.name || '').slice(0, 120) + ' (' + (Number(msg.size) || 0) + ' bytes) to ' + String(msg.path || '').slice(0, 300));
+      else if (msg.type === 'file_delete') audit('file_delete', where + ': delete ' + String(msg.path || '').slice(0, 300));
+      else if (msg.type === 'file_mkdir') audit('file_mkdir', where + ': new folder ' + String(msg.name || '').slice(0, 120) + ' in ' + String(msg.path || '').slice(0, 300));
+      else if (msg.type === 'file_rename') audit('file_rename', where + ': rename ' + String(msg.path || '').slice(0, 300) + ' to ' + String(msg.newName || '').slice(0, 120));
+      else if (msg.type === 'unlock_pin' || msg.type === 'unlock_password') audit('unlock_attempted', where + ': unlock attempted');
+      else if (msg.type === 'wake_screen') audit('wake_screen', where + ': wake screen requested');
+      else if (msg.type === 'camera_start') audit('camera_start', where + ': camera started (' + msg.facing + ')');
+      else if (msg.type === 'camera_stop') audit('camera_stop', where + ': camera stopped');
+      else if (msg.type === 'mic_start') audit('mic_start', where + ': microphone started');
+      else if (msg.type === 'mic_stop') audit('mic_stop', where + ': microphone stopped');
       return;
     }
     if (!sess || sess.viewer !== conn || !host || !rec) return;
@@ -564,7 +928,7 @@ server.listen(PORT, '0.0.0.0', () => {
     }
   }
   console.log('');
-  console.log('  Rayeen Remote v' + VERSION + ' - Server + Dashboard');
+  console.log('  Remote v' + VERSION + ' - Server + Dashboard');
   console.log('  ------------------------------------------------');
   console.log('  This computer : http://localhost:' + PORT);
   ips.forEach((ip) => console.log('  Same Wi-Fi/LAN: http://' + ip + ':' + PORT + '   <- use this on phone / other devices'));

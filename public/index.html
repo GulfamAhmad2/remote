@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rayeen Remote v1.1.0 - Dashboard</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<title>Remote v1.3.1 - Dashboard</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: #f3f6fb; color: #17233b; }
@@ -100,7 +101,7 @@
   .vbtn.danger { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
   .viewer-bar select { width: auto; padding: 7px 8px; font-size: 13px; background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
   .screen-wrap { flex: 1; overflow: hidden; display: flex; align-items: center; justify-content: center; position: relative; touch-action: none; }
-  #screenImg { max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; background: #000; }
+  #screenImg { max-width: 100%; max-height: 100%; user-select: none; -webkit-user-drag: none; background: #000; flex: none; }
   #screenImg.actual { max-width: none; max-height: none; }
   .waiting { color: #94a3b8; font-size: 15px; text-align: center; padding: 20px; position: absolute; }
   .keys-bar { background: #111c30; padding: 8px 10px; display: flex; gap: 6px; flex-wrap: wrap; }
@@ -115,12 +116,72 @@
 
   footer { text-align: center; color: #94a3b8; font-size: 12.5px; padding: 10px 16px 28px; }
 
+  /* Capability badges (v1.3.1) */
+  .badges { display: flex; gap: 5px; flex-wrap: wrap; }
+  .badge { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid #d7e0ee; background: #f1f5f9; color: #94a3b8; }
+  .badge.on { background: #dcfce7; border-color: #86efac; color: #15803d; }
+  .badge.locked { background: #fef3c7; border-color: #fcd34d; color: #b45309; }
+  .badge.legacy { background: #eef4ff; border-color: #bfdbfe; color: #2563eb; }
+
+  /* Viewer side panel: Files / Camera / Mic (v1.3.1) */
+  .viewer-body { flex: 1; display: flex; min-height: 0; position: relative; }
+  .side-panel { width: 360px; max-width: 92vw; background: #111c30; color: #e2e8f0; border-left: 1px solid #1e293b; display: flex; flex-direction: column; min-height: 0; }
+  .side-panel .panel-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #1e293b; }
+  .side-panel .panel-head h3 { font-size: 15px; flex: 1; }
+  .side-panel .panel-body { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .side-panel input[type="text"], .side-panel input[type="search"], .side-panel input[type="password"] {
+    background: #1e293b; border-color: #334155; color: #e2e8f0; padding: 8px 10px; font-size: 14px;
+  }
+  .file-path { font-size: 12.5px; color: #94a3b8; word-break: break-all; background: #0b1220; border: 1px solid #1e293b; border-radius: 8px; padding: 7px 9px; }
+  .file-row { display: flex; align-items: center; gap: 8px; padding: 8px 9px; border: 1px solid #1e293b; border-radius: 10px; background: #16233a; }
+  .file-row .ficon { flex: none; font-size: 17px; }
+  .file-row .fmain { flex: 1; min-width: 0; }
+  .file-row .fname { font-size: 13.5px; font-weight: 600; word-break: break-all; }
+  .file-row .fmeta { font-size: 11.5px; color: #94a3b8; }
+  .file-row button { flex: none; }
+  .panel-note { font-size: 12.5px; color: #94a3b8; line-height: 1.5; }
+  .panel-error { font-size: 13px; color: #fca5a5; background: #450a0a; border: 1px solid #7f1d1d; border-radius: 8px; padding: 8px 10px; }
+  .progress-wrap { background: #1e293b; border-radius: 999px; height: 10px; overflow: hidden; }
+  .progress-bar { background: #2563eb; height: 100%; width: 0%; transition: width .15s; }
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
+  .live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ef4444; margin-right: 5px; animation: livepulse 1.2s infinite; }
+  @keyframes livepulse { 50% { opacity: .35; } }
+  .vbtn.live { background: #7f1d1d; border-color: #991b1b; color: #fecaca; }
+  #cameraImg { position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; background: #000; z-index: 3; }
+  .control-note { width: 100%; font-size: 12px; color: #fbbf24; }
+
+  /* Locked overlay + PIN pad (v1.3.1) */
+  .locked-overlay { position: absolute; inset: 0; z-index: 5; background: rgba(11,18,32,.88); display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
+  .locked-card { background: #111c30; border: 1px solid #334155; border-radius: 16px; padding: 20px; width: 100%; max-width: 320px; color: #e2e8f0; text-align: center; }
+  .locked-card h3 { font-size: 18px; margin-bottom: 4px; }
+  .locked-card p { font-size: 13px; color: #94a3b8; margin-bottom: 14px; line-height: 1.5; }
+  .pin-dots { font-size: 22px; letter-spacing: 8px; min-height: 30px; margin-bottom: 12px; }
+  .pin-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .pin-pad button { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 10px; padding: 13px 0; font-size: 17px; font-weight: 700; }
+  .pin-pad button:hover { background: #27364d; }
+  .locked-card input[type="password"] { background: #1e293b; border-color: #334155; color: #e2e8f0; margin-bottom: 8px; }
+  .locked-card .vbtn { width: 100%; padding: 11px; margin-bottom: 8px; }
+  .locked-card .divider { color: #64748b; font-size: 12px; margin: 6px 0 10px; }
+
+  /* Add device by ID + Connect Key / Removed devices (v1.3.1) */
+  .add-panel { background: #fff; border: 1px solid #bfdbfe; border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+  .add-panel h2 { font-size: 17px; margin-bottom: 4px; }
+  .add-panel .sub { color: #64748b; font-size: 13.5px; margin-bottom: 12px; line-height: 1.5; }
+  .add-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .add-row input { flex: 1 1 180px; text-transform: uppercase; font-family: Consolas, monospace; font-weight: 700; letter-spacing: .5px; }
+  .add-row .btn { padding: 11px 18px; }
+  .removed-wrap { margin-top: 22px; }
+  .removed-wrap h2 { font-size: 17px; margin-bottom: 4px; }
+  .removed-wrap .sub { color: #64748b; font-size: 13.5px; margin-bottom: 12px; line-height: 1.5; }
+  .card.removed { opacity: .92; border-style: dashed; }
+  #keyboardCapture { position: absolute; left: 8px; bottom: 8px; width: 44px; height: 44px; opacity: .01; z-index: 4; }
   @media (max-width: 640px) {
     .stats { grid-template-columns: repeat(2, 1fr); }
     .form-grid { grid-template-columns: 1fr; }
     .audit-row { flex-wrap: wrap; }
     .audit-row .ev { min-width: 0; }
     .brand p { display: none; }
+    .side-panel { position: absolute; right: 0; top: 0; bottom: 0; z-index: 6; box-shadow: -12px 0 30px rgba(0,0,0,.45); }
   }
 </style>
 </head>
@@ -130,8 +191,8 @@
   <div class="header-in">
     <div class="logo">R</div>
     <div class="brand">
-      <h1>Rayeen Remote</h1>
-      <p>Dashboard v1.1.0 - your devices, one click away</p>
+      <h1>Remote</h1>
+      <p>Dashboard v1.3.1 - your devices, one click away</p>
     </div>
     <div class="header-actions">
       <button class="btn small" id="navDevices">Devices</button>
@@ -147,7 +208,7 @@
   <div class="auth-wrap">
     <div class="logo" style="margin-bottom:14px;">R</div>
     <h2 id="authTitle">Welcome back</h2>
-    <p id="authSub">Log in to your Rayeen Remote dashboard.</p>
+    <p id="authSub">Log in to your Remote dashboard.</p>
     <label class="field" for="authPassword">Admin password</label>
     <input type="password" id="authPassword" autocomplete="current-password" placeholder="Enter password">
     <div id="authConfirmWrap" class="hidden" style="margin-top:12px;">
@@ -156,7 +217,7 @@
     </div>
     <button class="btn primary" id="btnAuth">Log in</button>
     <div id="authError" class="error hidden"></div>
-    <p style="margin-top:16px; font-size:12.5px;">Rayeen Remote v1.1.0 - only for your own / authorised devices.</p>
+    <p style="margin-top:16px; font-size:12.5px;">Remote v1.3.1 - only for your own / authorised devices.</p>
   </div>
 </section>
 
@@ -168,6 +229,16 @@
       <div class="stat online"><div class="num" id="statOnline">0</div><div class="lbl">Online now</div></div>
       <div class="stat offline"><div class="num" id="statOffline">0</div><div class="lbl">Offline</div></div>
       <div class="stat"><div class="num" id="statMix">0 / 0</div><div class="lbl">Windows / Android</div></div>
+    </div>
+    <div class="add-panel">
+      <h2>Add device by ID</h2>
+      <p class="sub">Removed a device earlier? Enter the ID and Connect Key shown on the device screen to add it back. It reconnects by itself - nothing to tap on the device.</p>
+      <div class="add-row">
+        <input type="text" id="addDeviceId" placeholder="Device ID (RR-XXXX-XXXX)" autocomplete="off" spellcheck="false">
+        <input type="text" id="addConnectKey" placeholder="Connect Key (XXXX-XXXX)" autocomplete="off" spellcheck="false">
+        <button class="btn primary" id="btnAddDevice">Add device</button>
+      </div>
+      <div class="error hidden" id="addDeviceError"></div>
     </div>
     <div class="toolbar">
       <div class="search"><input type="search" id="searchBox" placeholder="Search by name or device ID..."></div>
@@ -186,6 +257,11 @@
     <div class="empty hidden" id="noMatchState">
       <h3>No device matches</h3>
       <p>Try a different search or filter.</p>
+    </div>
+    <div class="removed-wrap hidden" id="removedWrap">
+      <h2>Removed devices</h2>
+      <p class="sub">These devices stay out until you add them back with the Connect Key from their screen.</p>
+      <div class="devices" id="removedGrid"></div>
     </div>
   </section>
 
@@ -219,16 +295,16 @@
     <div class="panel">
       <h2>How to add a device</h2>
       <p class="sub" style="margin-bottom:0;">
-        1. Android: install the Rayeen Remote app and allow permissions. Windows: run <b>Install.bat</b> from the windows-host folder.<br>
-        2. The device shows only its ID and appears here automatically - no server address, no key, nothing to type.<br>
+        1. Android: install the Remote app and allow permissions. Windows: run <b>Install.bat</b> from the windows-host folder.<br>
+        2. The device shows its ID + Connect Key and appears here automatically - no server address, nothing to type.<br>
         3. Click <b>Connect</b> for direct remote control, from anywhere in the world.<br>
-        Note: anyone who gets the app installer can make a junk device appear here, but nobody can control anything without your admin password. Delete junk devices from their detail view.
+        Note: anyone who gets the app installer can make a junk device appear here, but nobody can control anything without your admin password. Remove junk devices from their detail view - a removed device can only come back with the ID + Connect Key from its screen (Add device by ID above).
       </p>
     </div>
   </section>
 </main>
 
-<footer id="appFooter" class="hidden">Rayeen Remote v1.1.0 - internal use on your own / authorised devices only. Host devices always show a visible running indicator.</footer>
+<footer id="appFooter" class="hidden">Remote v1.3.1 - internal use on your own / authorised devices only. Host devices always show a visible running indicator.</footer>
 
 <!-- Remote viewer -->
 <section id="viewer" class="hidden">
@@ -243,18 +319,88 @@
     </select>
     <button class="vbtn" id="btnFit">Fit screen</button>
     <button class="vbtn" id="btnFullscreen">Fullscreen</button>
+    <button class="vbtn" id="btnFiles">Files</button>
+    <button class="vbtn" id="btnCameraPanel">Camera</button>
+    <button class="vbtn" id="btnMic">Mic: Off</button>
     <button class="vbtn" id="btnScreenshot">Screenshot</button>
     <button class="vbtn" id="btnClipboard">Send text</button>
     <button class="vbtn" id="btnScrollMode" title="Touch: drag scrolls instead of moving the mouse">Scroll mode: Off</button>
     <button class="vbtn" id="btnLock">Lock</button>
+    <button class="vbtn" id="btnUnlock" title="Wake the screen and unlock the device with its PIN or password">Unlock</button>
     <button class="vbtn danger" id="btnRestart">Restart</button>
     <button class="vbtn danger" id="btnShutdown">Shutdown</button>
     <button class="vbtn danger" id="btnDisconnect">Disconnect</button>
     <div class="stats-line" id="viewerStats">Connecting...</div>
+    <div class="control-note hidden" id="controlNote"></div>
   </div>
-  <div class="screen-wrap" id="screenWrap">
-    <div class="waiting" id="viewerWaiting">Connecting to device...</div>
-    <img id="screenImg" alt="Remote screen" draggable="false">
+  <div class="viewer-body">
+    <div class="screen-wrap" id="screenWrap">
+      <div class="waiting" id="viewerWaiting">Connecting to device...</div>
+      <img id="screenImg" alt="Remote screen" draggable="false">
+      <img id="cameraImg" class="hidden" alt="Device camera" draggable="false">
+      <textarea id="keyboardCapture" aria-label="Type to device" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+      <div class="locked-overlay hidden" id="lockedOverlay">
+        <div class="locked-card">
+          <h3 id="lockedTitle">Device locked</h3>
+          <p>Enter the device PIN or password to unlock it remotely. It is sent once to the device and never stored.</p>
+          <div class="pin-dots" id="pinDots"></div>
+          <div class="pin-pad" id="pinPad">
+            <button data-pin="1">1</button><button data-pin="2">2</button><button data-pin="3">3</button>
+            <button data-pin="4">4</button><button data-pin="5">5</button><button data-pin="6">6</button>
+            <button data-pin="7">7</button><button data-pin="8">8</button><button data-pin="9">9</button>
+            <button data-pin="clear">Clear</button><button data-pin="0">0</button><button data-pin="back">&#9003;</button>
+          </div>
+          <button class="vbtn" id="btnUnlockPin">Send unlock (PIN)</button>
+          <div class="divider">or use password</div>
+          <input type="password" id="unlockPassword" placeholder="Device password" autocomplete="off">
+          <button class="vbtn" id="btnUnlockPassword">Send unlock (password)</button>
+          <button class="vbtn" id="btnWakeScreen">Wake screen</button>
+          <button class="vbtn" id="btnCloseUnlock">Close</button>
+        </div>
+      </div>
+    </div>
+    <aside class="side-panel hidden" id="sidePanel">
+      <div class="panel-head">
+        <h3 id="sidePanelTitle">Files</h3>
+        <button class="vbtn" id="btnClosePanel">Close</button>
+      </div>
+      <!-- Files -->
+      <div class="panel-body hidden" id="filesPanel">
+        <div class="file-path" id="filePath">Home</div>
+        <div class="btn-row">
+          <button class="vbtn" id="btnFileHome">Home</button>
+          <button class="vbtn" id="btnFileUp">Up</button>
+          <button class="vbtn" id="btnFileRefresh">Refresh</button>
+          <button class="vbtn" id="btnFileMkdir">New folder</button>
+          <button class="vbtn" id="btnFileUpload">Upload</button>
+          <input type="file" id="fileUploadInput" class="hidden">
+        </div>
+        <input type="search" id="fileSearch" placeholder="Search in this folder...">
+        <div class="panel-error hidden" id="fileError"></div>
+        <div id="transferBox" class="hidden">
+          <div class="panel-note" id="transferLabel"></div>
+          <div class="progress-wrap"><div class="progress-bar" id="transferBar"></div></div>
+        </div>
+        <div id="fileList"></div>
+        <p class="panel-note">Maximum upload size is 50 MB. Downloads are saved by your browser when complete.</p>
+      </div>
+      <!-- Camera / Mic -->
+      <div class="panel-body hidden" id="cameraPanel">
+        <p class="panel-note" id="cameraNote">Start the device camera to see it here. The device shows its normal camera indicator while it is on.</p>
+        <div class="btn-row">
+          <button class="vbtn" id="btnCamFront">Start front camera</button>
+          <button class="vbtn" id="btnCamBack">Start back camera</button>
+          <button class="vbtn danger" id="btnCamStop">Stop camera</button>
+        </div>
+        <div class="panel-note hidden" id="cameraLive"><span class="live-dot"></span><span id="cameraLiveText">Camera live</span></div>
+        <p class="panel-note">Microphone audio plays through this browser while Mic is on.</p>
+        <div class="btn-row">
+          <button class="vbtn" id="btnMicStart">Start mic</button>
+          <button class="vbtn danger" id="btnMicStop">Stop mic</button>
+        </div>
+        <div class="panel-note hidden" id="micLive"><span class="live-dot"></span>Microphone live</div>
+      </div>
+    </aside>
   </div>
   <div class="keys-bar" id="keysBar">
     <button class="vbtn" data-key="Escape">Esc</button>
@@ -272,6 +418,7 @@
     <button class="vbtn" data-global="back">Back</button>
     <button class="vbtn" data-global="home">Home</button>
     <button class="vbtn" data-global="recents">Recents</button>
+    <button class="vbtn" id="btnKeyboard" title="Open your keyboard and type to the device">Keyboard</button>
   </div>
 </section>
 
@@ -290,6 +437,7 @@
 
 <div class="toast hidden" id="toast"></div>
 
+<script src="/viewer-math.js"></script>
 <script>
 'use strict';
 var $ = function (id) { return document.getElementById(id); };
@@ -358,10 +506,10 @@ function showAuth(setup) {
   $('mainView').classList.add('hidden');
   $('appHeader').classList.add('hidden');
   $('appFooter').classList.add('hidden');
-  $('authTitle').textContent = setup ? 'Set up Rayeen Remote' : 'Welcome back';
+  $('authTitle').textContent = setup ? 'Set up Remote' : 'Welcome back';
   $('authSub').textContent = setup
     ? 'First run: create the admin password for this dashboard. You will use it every time you log in.'
-    : 'Log in to your Rayeen Remote dashboard.';
+    : 'Log in to your Remote dashboard.';
   $('authConfirmWrap').classList.toggle('hidden', !setup);
   $('btnAuth').textContent = setup ? 'Create password and open dashboard' : 'Log in';
   $('authError').classList.add('hidden');
@@ -450,12 +598,104 @@ $('filterChips').addEventListener('click', function (e) {
   renderDevices();
 });
 
+
+// ---------- Add device by ID + Connect Key / Removed devices ----------
+function addDeviceError(msg) {
+  var e = $('addDeviceError');
+  e.textContent = msg || '';
+  e.classList.toggle('hidden', !msg);
+}
+function submitAddDevice(deviceId, connectKey, done) {
+  fetch('/api/devices/add', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceId: deviceId, connectKey: connectKey })
+  }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    .then(function (res) {
+      if (!res.ok) {
+        var msg = res.j.error || 'Could not add that device.';
+        addDeviceError(msg); toast(msg);
+        if (done) done(false);
+        return;
+      }
+      addDeviceError('');
+      $('addConnectKey').value = '';
+      toast(res.j.alreadyAdded
+        ? 'That device is already in the dashboard.'
+        : 'Device added back. It will come Online by itself within a minute.');
+      if (done) done(true);
+    })
+    .catch(function () {
+      addDeviceError('Cannot reach the server. Try again in a moment.');
+      if (done) done(false);
+    });
+}
+$('btnAddDevice').addEventListener('click', function () {
+  var id = $('addDeviceId').value.trim().toUpperCase();
+  var key = $('addConnectKey').value.trim().toUpperCase();
+  if (!id || !key) return addDeviceError('Enter the ID and Connect Key from the device screen.');
+  submitAddDevice(id, key, function (ok) { if (ok) $('addDeviceId').value = ''; });
+});
+$('addConnectKey').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') $('btnAddDevice').click();
+});
+function renderRemoved() {
+  var list = (state && state.removedDevices) || [];
+  $('removedWrap').classList.toggle('hidden', list.length === 0);
+  $('removedGrid').innerHTML = list.map(function (d) {
+    var removed = d.removedAt ? new Date(d.removedAt).toLocaleString() : '-';
+    var trying = d.lastAttemptAt
+      ? 'Waiting to be added - last tried ' + timeAgo(d.lastAttemptAt)
+      : 'Waiting to be added';
+    return '<div class="card removed">' +
+      '<div class="card-top">' +
+        '<div class="dev-icon">' + (d.type === 'android' ? '&#128241;' : '&#128187;') + '</div>' +
+        '<div><div class="dev-name">' + esc(d.name) + '</div>' +
+        '<div class="dev-sub">' + (d.type === 'android' ? 'Android' : 'Windows') +
+          (d.os ? ' - ' + esc(d.os) : '') + '</div></div>' +
+        '<div class="status"><span class="dot"></span>Removed</div>' +
+      '</div>' +
+      '<div class="id-row"><code>' + esc(d.id) + '</code>' +
+        '<button class="btn small" data-copy="' + esc(d.id) + '">Copy ID</button></div>' +
+      '<div class="meta">' +
+        '<span>Removed<br><b>' + esc(removed) + '</b></span>' +
+        '<span>Status<br><b>' + esc(trying) + '</b></span>' +
+      '</div>' +
+      '<div class="card-actions">' +
+        '<button class="btn primary connect" data-add-back="' + esc(d.id) +
+          '" data-add-name="' + esc(d.name) + '">Add back</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+$('removedGrid').addEventListener('click', function (e) {
+  var copyBtn = e.target.closest('[data-copy]');
+  if (copyBtn) return copyText(copyBtn.getAttribute('data-copy'), 'Device ID');
+  var btn = e.target.closest('[data-add-back]');
+  if (!btn) return;
+  var id = btn.getAttribute('data-add-back');
+  var name = btn.getAttribute('data-add-name') || id;
+  showModal('Add back ' + name + '?',
+    'Enter the Connect Key shown on the device screen (next to its ID). ' +
+    'The device reconnects by itself - nothing to tap on the device.',
+    'Add back', false, function () {
+      var keyInput = $('addBackKey');
+      var key = keyInput ? keyInput.value.trim().toUpperCase() : '';
+      if (!key) { toast('Enter the Connect Key from the device screen.'); return; }
+      submitAddDevice(id, key);
+    },
+    '<label class="field" for="addBackKey">Connect Key</label>' +
+    '<input type="text" id="addBackKey" placeholder="XXXX-XXXX" autocomplete="off" ' +
+    'spellcheck="false" style="text-transform:uppercase;">');
+  setTimeout(function () { var k = $('addBackKey'); if (k) k.focus(); }, 50);
+});
+
 function renderDevices() {
   if (!state) return;
   $('statTotal').textContent = state.stats.total;
   $('statOnline').textContent = state.stats.online;
   $('statOffline').textContent = state.stats.offline;
   $('statMix').textContent = state.stats.windows + ' / ' + state.stats.android;
+  renderRemoved();
   var q = $('searchBox').value.trim().toLowerCase();
   var list = state.devices.filter(function (d) {
     if (filter === 'online' && !d.online) return false;
@@ -471,6 +711,21 @@ function renderDevices() {
     var dotClass = !d.online ? '' : (d.paused ? 'paused' : 'on');
     var screen = d.screen ? d.screen.w + ' x ' + d.screen.h : '-';
     var battery = d.battery != null ? d.battery + '%' : '-';
+    var badges = '';
+    if (d.capabilities) {
+      var cap = d.capabilities;
+      badges = '<div class="badges">' +
+        [['Screen', cap.screen], ['Control', cap.control], ['Files', cap.files],
+         ['Camera', cap.cameraFront || cap.cameraBack], ['Mic', cap.mic]].map(function (b) {
+          return '<span class="badge' + (b[1] ? ' on' : '') + '">' + b[0] + (b[1] ? '' : ' off') + '</span>';
+        }).join('') +
+        (d.locked ? '<span class="badge locked">Locked</span>' : '') +
+        (d.permissions && d.permissions.resumeNeeded ? '<span class="badge locked">Tap Resume on device</span>' : '') +
+      '</div>';
+    } else {
+      badges = '<div class="badges"><span class="badge legacy">Older host - update for Files / Camera / Mic</span>' +
+        (d.locked ? '<span class="badge locked">Locked</span>' : '') + '</div>';
+    }
     return '<div class="card">' +
       '<div class="card-top">' +
         '<div class="dev-icon">' + (d.type === 'android' ? '&#128241;' : '&#128187;') + '</div>' +
@@ -478,6 +733,7 @@ function renderDevices() {
         '<div class="dev-sub">' + (d.type === 'android' ? 'Android' : 'Windows') + (d.os ? ' - ' + esc(d.os) : '') + '</div></div>' +
         '<div class="status"><span class="dot ' + dotClass + '"></span>' + statusText + '</div>' +
       '</div>' +
+      badges +
       '<div class="id-row"><code>' + esc(d.id) + '</code>' +
         '<button class="btn small" data-copy="' + esc(d.id) + '">Copy ID</button></div>' +
       '<div class="meta">' +
@@ -514,6 +770,9 @@ function showDetail(id) {
     ['Screen', d.screen ? d.screen.w + ' x ' + d.screen.h : '-'],
     ['Battery', d.battery != null ? d.battery + '%' : '-'],
     ['Agent version', d.agentVersion || '-'],
+    ['Capabilities', d.capabilities ? Object.keys(d.capabilities).filter(function (k) { return d.capabilities[k]; }).join(', ') || 'none' : 'not reported (older host)'],
+    ['Locked', d.locked ? 'Yes' : 'No'],
+    ['Permissions', d.permissions ? Object.keys(d.permissions).map(function (k) { return k + ': ' + d.permissions[k]; }).join(', ') : '-'],
     ['Registered', d.enrolledAt ? new Date(d.enrolledAt).toLocaleString() : '-'],
     ['Last seen', d.online ? 'Now' : (d.lastSeen ? new Date(d.lastSeen).toLocaleString() : '-')]
   ];
@@ -525,7 +784,7 @@ function showDetail(id) {
   $('btnRemoveDevice').addEventListener('click', function () {
     hideModal();
     showModal('Remove ' + d.name + '?',
-      'The device will be removed from the dashboard and will not re-register by itself. To bring it back, reinstall the app on the device (or clear its app data).',
+      'The device will disconnect and stay out until you add it back with its ID + Connect Key from the device screen (Add device by ID / Removed devices). Nothing to tap on the device.',
       'Remove device', true, function () {
         fetch('/api/devices/remove', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -550,8 +809,32 @@ function connectWs() {
   ws.onmessage = function (ev) {
     var msg;
     try { msg = JSON.parse(ev.data); } catch (e) { return; }
-    if (msg.type === 'state') { state = msg.state; renderDevices(); renderAudit(); }
+    if (msg.type === 'state') {
+      state = msg.state; renderDevices(); renderAudit();
+      if (viewer.deviceId) {
+        var d = state.devices.filter(function (x) { return x.id === viewer.deviceId; })[0];
+        if (d) { viewer.device = d; applyCapabilities(); setLocked(!!d.locked); }
+      }
+    }
     else if (msg.type === 'frame') onFrame(msg);
+    else if (msg.type === 'host_away') onHostAway(msg);
+    else if (msg.type === 'host_back') onHostBack(msg);
+    else if (msg.type === 'file_list_result') onFileListResult(msg);
+    else if (msg.type === 'file_download_start') onDownloadStart(msg);
+    else if (msg.type === 'file_download_chunk') onDownloadChunk(msg);
+    else if (msg.type === 'file_download_end') onDownloadEnd(msg);
+    else if (msg.type === 'file_result') onFileResult(msg);
+    else if (msg.type === 'camera_frame') onCameraFrame(msg);
+    else if (msg.type === 'mic_chunk') onMicChunk(msg);
+    else if (msg.type === 'lock_state') { if (msg.deviceId === viewer.deviceId) setLocked(!!msg.locked); }
+    else if (msg.type === 'capability_update') {
+      if (msg.deviceId === viewer.deviceId && viewer.device) {
+        if (msg.capabilities) viewer.device.capabilities = msg.capabilities;
+        if (msg.permissions) viewer.device.permissions = msg.permissions;
+        applyCapabilities();
+        if (msg.locked != null) setLocked(!!msg.locked);
+      }
+    }
     else if (msg.type === 'connected') onConnected(msg);
     else if (msg.type === 'quality') updateQualityLine(msg);
     else if (msg.type === 'stats') { viewer.kbps = msg.kbps; updateStatsLine(); }
@@ -583,13 +866,25 @@ var viewer = {
   deviceId: null, device: null, pending: false,
   kbps: 0, latency: null, fpsCount: 0, fps: 0, fpsTimer: null,
   frameW: 0, frameH: 0, scale: 0, quality: 0, mode: 'auto',
-  scrollMode: false, ctrl: false, alt: false, fit: true
+  scrollMode: false, ctrl: false, alt: false, fit: true,
+  locked: false, hostAway: false, cameraLive: false, micLive: false, pin: ''
 };
 function startRemote(deviceId) {
   var d = (state.devices || []).filter(function (x) { return x.id === deviceId; })[0];
   viewer.deviceId = deviceId;
   viewer.device = d || null;
   viewer.pending = true;
+  viewer.locked = !!(d && d.locked);
+  viewer.hostAway = false; viewer.cameraLive = false; viewer.micLive = false; viewer.pin = '';
+  viewer.frameW = 0; viewer.frameH = 0; viewer.fit = true; viewZoom = 1;
+  $('screenImg').style.transform = '';
+  $('btnFit').textContent = 'Fit screen';
+  closeSidePanel();
+  updateCameraUI(); updateMicUI();
+  $('cameraImg').classList.add('hidden');
+  resetFilePanel();
+  applyCapabilities();
+  setLocked(viewer.locked);
   viewer.kbps = 0; viewer.latency = null; viewer.fps = 0; viewer.fpsCount = 0;
   $('viewerTitle').textContent = (d ? d.name : deviceId) + ' (' + deviceId + ')';
   $('viewerWaiting').textContent = 'Connecting to device...';
@@ -605,14 +900,24 @@ function startRemote(deviceId) {
 }
 function onConnected(msg) {
   viewer.pending = false;
+  viewer.hostAway = false;
   viewer.device = msg.device;
-  $('viewerWaiting').textContent = 'Connected. Waiting for screen...';
+  applyCapabilities();
+  setLocked(!!msg.device.locked);
+  updateWaitingText();
   if (msg.quality) updateQualityLine(msg.quality);
   toast('Connected to ' + msg.device.name + ' - direct session, no prompt on device.');
 }
 function closeViewer(notifyServer) {
+  if (viewer.cameraLive) wsSend({ type: 'camera_stop', deviceId: viewer.deviceId });
+  if (viewer.micLive) wsSend({ type: 'mic_stop', deviceId: viewer.deviceId });
+  stopMicPlayback();
   if (notifyServer && viewer.deviceId) wsSend({ type: 'disconnect', deviceId: viewer.deviceId });
   viewer.deviceId = null; viewer.pending = false;
+  viewer.cameraLive = false; viewer.micLive = false; viewer.pin = '';
+  $('unlockPassword').value = '';
+  $('lockedOverlay').classList.add('hidden');
+  closeSidePanel();
   clearInterval(viewer.fpsTimer);
   $('viewer').classList.add('hidden');
   if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
@@ -623,7 +928,9 @@ var lastObjectUrl = null;
 function onFrame(msg) {
   if (msg.deviceId !== viewer.deviceId) return;
   viewer.fpsCount++;
+  var sizeChanged = viewer.frameW !== msg.w || viewer.frameH !== msg.h;
   viewer.frameW = msg.w; viewer.frameH = msg.h;
+  if (sizeChanged) layoutScreen();
   viewer.scale = msg.scale; viewer.quality = msg.quality;
   $('viewerWaiting').classList.add('hidden');
   var bytes = atob(msg.jpeg);
@@ -658,9 +965,28 @@ $('qualitySelect').addEventListener('change', function () {
 });
 $('btnFit').addEventListener('click', function () {
   viewer.fit = !viewer.fit;
-  $('screenImg').classList.toggle('actual', !viewer.fit);
+  viewZoom = 1;
+  $('screenImg').style.transform = '';
   this.textContent = viewer.fit ? 'Fit screen' : 'Actual size';
+  layoutScreen();
 });
+// Size the screen image to fill the viewer area (fit, aspect kept,
+// letterbox only) or at natural size (actual). Uses viewer-math.js.
+function layoutScreen() {
+  var wrap = $('screenWrap');
+  var img = $('screenImg');
+  if (!viewer.frameW || !viewer.frameH || !window.RemoteViewerMath) return;
+  var fit = window.RemoteViewerMath.fitRect(
+    wrap.clientWidth, wrap.clientHeight, viewer.frameW, viewer.frameH,
+    viewer.fit ? 'fit' : 'actual');
+  if (!fit) return;
+  img.classList.toggle('actual', !viewer.fit);
+  img.style.width = Math.round(fit.width) + 'px';
+  img.style.height = Math.round(fit.height) + 'px';
+}
+window.addEventListener('resize', layoutScreen);
+document.addEventListener('fullscreenchange', function () { setTimeout(layoutScreen, 60); });
+if (window.ResizeObserver) new ResizeObserver(function () { layoutScreen(); }).observe($('screenWrap'));
 $('btnFullscreen').addEventListener('click', function () {
   var el = $('viewer');
   if (document.fullscreenElement) document.exitFullscreen().catch(function () {});
@@ -673,7 +999,7 @@ $('btnScreenshot').addEventListener('click', function () {
 function saveScreenshot(msg) {
   var a = document.createElement('a');
   a.href = 'data:image/jpeg;base64,' + msg.jpeg;
-  a.download = 'rayeen-remote-' + msg.deviceId + '-' + Date.now() + '.jpg';
+  a.download = 'remote-' + msg.deviceId + '-' + Date.now() + '.jpg';
   document.body.appendChild(a); a.click(); document.body.removeChild(a);
   toast('Screenshot saved.');
 }
@@ -709,13 +1035,25 @@ $('btnShutdown').addEventListener('click', function () { powerAction('shutdown',
 
 // ---------- input: mouse ----------
 function normPoint(clientX, clientY) {
-  var img = $('screenImg');
-  var r = img.getBoundingClientRect();
-  if (!r.width || !r.height) return null;
-  var nx = (clientX - r.left) / r.width;
-  var ny = (clientY - r.top) / r.height;
-  if (nx < 0 || nx > 1 || ny < 0 || ny > 1) return null;
-  return { nx: nx, ny: ny };
+  // Exact mapping via viewer-math.js (same code the tests verify):
+  // container rect + frame size + fit/actual mode -> normalized point,
+  // null in the letterbox area.
+  var wrap = $('screenWrap');
+  var rect = wrap.getBoundingClientRect();
+  if (!viewer.frameW || !viewer.frameH || !window.__remoteMapPoint) return null;
+  if (viewZoom && viewZoom !== 1) {
+    // Pinch-zoom scales the centered image; map against the zoomed rect.
+    var fit = window.RemoteViewerMath.fitRect(rect.width, rect.height,
+      viewer.frameW, viewer.frameH, viewer.fit ? 'fit' : 'actual');
+    if (!fit) return null;
+    var cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    return window.RemoteViewerMath.mapPointInRect({
+      left: cx - fit.width * viewZoom / 2, top: cy - fit.height * viewZoom / 2,
+      width: fit.width * viewZoom, height: fit.height * viewZoom
+    }, clientX, clientY);
+  }
+  return window.__remoteMapPoint(rect, viewer.frameW, viewer.frameH,
+    clientX, clientY, viewer.fit ? 'fit' : 'actual');
 }
 function sendInput(event) {
   if (!viewer.deviceId) return;
@@ -825,28 +1163,101 @@ imgEl.addEventListener('touchend', function (e) {
   touchState = null;
 }, { passive: false });
 
-// ---------- input: keyboard ----------
+// ---------- input: keyboard (v1.3.1 typing robustness) ----------
+// Physical keyboard: keydown/keyup pairs for special keys and modifier
+// combos (so Ctrl/Alt/Shift hold correctly on the host), plain text for
+// printable characters, IME composition (Hindi etc.) sent as whole text
+// from the hidden capture box, and browser shortcuts (Ctrl+S/P/F...)
+// stopped from stealing the session. Paste sends the pasted text itself.
 var SPECIAL_KEYS = ['Escape','Tab','Backspace','Enter','Delete','Insert','Home','End','PageUp','PageDown',
   'ArrowLeft','ArrowRight','ArrowUp','ArrowDown','F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12','Meta','CapsLock'];
+var MODIFIER_KEYS = ['Control','Alt','Shift','Meta'];
 function sendKey(key) {
-  sendInput({ kind: 'key', key: key, ctrl: viewer.ctrl, alt: viewer.alt, shift: false });
+  sendInput({ kind: 'key', key: key, action: 'tap', ctrl: viewer.ctrl, alt: viewer.alt, shift: false });
   if (viewer.ctrl || viewer.alt) {
     viewer.ctrl = false; viewer.alt = false;
     $('btnCtrl').classList.remove('active');
     $('btnAlt').classList.remove('active');
   }
 }
-document.addEventListener('keydown', function (e) {
-  if (!viewer.deviceId || $('viewer').classList.contains('hidden')) return;
+function keyboardTargetBlocked(e) {
+  if (!viewer.deviceId || $('viewer').classList.contains('hidden')) return true;
   var tag = (e.target && e.target.tagName) || '';
-  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-  if (e.key === 'Control' || e.key === 'Alt' || e.key === 'Shift') return;
+  if ((tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') &&
+      e.target.id !== 'keyboardCapture') return true;
+  if (!$('lockedOverlay').classList.contains('hidden')) return true;
+  if (!$('sidePanel').classList.contains('hidden') && e.target.closest &&
+      e.target.closest('#sidePanel')) return true;
+  if (!$('modalBack').classList.contains('hidden')) return true;
+  return false;
+}
+document.addEventListener('keydown', function (e) {
+  if (keyboardTargetBlocked(e)) return;
+  if (e.isComposing || e.keyCode === 229 || e.key === 'Dead' || e.key === 'Process') return;
+  // Paste is handled by the paste event (sends the actual text).
+  if ((e.ctrlKey || e.metaKey) && (e.key === 'v' || e.key === 'V')) return;
   e.preventDefault();
+  if (MODIFIER_KEYS.indexOf(e.key) >= 0) {
+    if (!e.repeat) sendInput({ kind: 'key', key: e.key, action: 'down',
+      ctrl: false, alt: false, shift: false, meta: false });
+    return;
+  }
   if (SPECIAL_KEYS.indexOf(e.key) >= 0 || e.ctrlKey || e.altKey || e.metaKey) {
-    sendInput({ kind: 'key', key: e.key, ctrl: e.ctrlKey || viewer.ctrl, alt: e.altKey || viewer.alt, shift: e.shiftKey, meta: e.metaKey });
+    // Modifier keys are already held down on the host via their own
+    // keydown; virtual Ctrl/Alt toggles are passed as flags instead.
+    sendInput({ kind: 'key', key: e.key, action: 'down',
+      ctrl: viewer.ctrl, alt: viewer.alt, shift: false, meta: false });
   } else if (e.key.length === 1) {
     sendInput({ kind: 'text', text: e.key });
   }
+});
+document.addEventListener('keyup', function (e) {
+  if (!viewer.deviceId || $('viewer').classList.contains('hidden')) return;
+  if (MODIFIER_KEYS.indexOf(e.key) >= 0 || SPECIAL_KEYS.indexOf(e.key) >= 0 ||
+      e.ctrlKey || e.altKey || e.metaKey) {
+    sendInput({ kind: 'key', key: e.key, action: 'up',
+      ctrl: false, alt: false, shift: false, meta: false });
+  }
+});
+document.addEventListener('paste', function (e) {
+  if (keyboardTargetBlocked(e)) return;
+  var text = e.clipboardData && e.clipboardData.getData('text');
+  if (!text) return;
+  e.preventDefault();
+  sendInput({ kind: 'text', text: text });
+  toast('Pasted text sent to device.');
+});
+// Hidden capture box: receives IME composition (Hindi/Urdu keyboards,
+// mobile on-screen keyboard) and sends the composed text as a whole.
+var composing = false;
+var captureEl = $('keyboardCapture');
+captureEl.addEventListener('compositionstart', function () { composing = true; });
+captureEl.addEventListener('compositionend', function (e) {
+  composing = false;
+  if (e.data) sendInput({ kind: 'text', text: e.data });
+  captureEl.value = '';
+});
+captureEl.addEventListener('beforeinput', function (e) {
+  if (composing || e.isComposing) return;
+  if (e.inputType === 'insertText' && e.data) {
+    e.preventDefault();
+    sendInput({ kind: 'text', text: e.data });
+  } else if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+    e.preventDefault();
+    sendInput({ kind: 'key', key: 'Enter', action: 'tap' });
+  } else if (e.inputType === 'deleteContentBackward') {
+    e.preventDefault();
+    sendInput({ kind: 'key', key: 'Backspace', action: 'tap' });
+  }
+  captureEl.value = '';
+});
+$('btnKeyboard').addEventListener('click', function () {
+  captureEl.focus();
+  toast('Keyboard ready - type to the device. Tap the screen to click.');
+});
+imgEl.addEventListener('click', function () {
+  // Keep physical-keyboard focus on the capture box during the session.
+  if (document.activeElement !== captureEl) captureEl.focus();
 });
 $('keysBar').addEventListener('click', function (e) {
   var keyBtn = e.target.closest('[data-key]');
@@ -865,6 +1276,446 @@ $('btnAlt').addEventListener('click', function () {
   viewer.alt = !viewer.alt;
   this.classList.toggle('active', viewer.alt);
 });
+
+// ---------- v1.3.1: capabilities, files, camera, mic, lock ----------
+// Missing capabilities = older host: screen/control assumed (as before),
+// files/camera/mic hidden.
+function caps() {
+  var c = viewer.device && viewer.device.capabilities;
+  if (!c) return { screen: true, control: true, files: false, cameraFront: false, cameraBack: false, mic: false, allFiles: false, legacy: true };
+  return c;
+}
+function resumeNeeded() {
+  var d = viewer.device;
+  return !!(d && d.type === 'android' && d.permissions && d.permissions.resumeNeeded);
+}
+function updateWaitingText() {
+  if (viewer.frameW) return;
+  if (viewer.hostAway) return;
+  $('viewerWaiting').textContent = resumeNeeded()
+    ? 'Tap Resume on device: unlock the phone and tap the Remote notification / Allow screen capture once. The session continues by itself after that.'
+    : 'Connected. Waiting for screen...';
+  $('viewerWaiting').classList.remove('hidden');
+}
+function applyCapabilities() {
+  var c = caps();
+  var controlReason = 'Control is not available on this device (permission off or not supported). You can still view the screen.';
+  var controlBtns = [$('btnClipboard'), $('btnScrollMode')];
+  Array.prototype.forEach.call($('keysBar').querySelectorAll('button'), function (b) { controlBtns.push(b); });
+  controlBtns.forEach(function (b) {
+    b.disabled = !c.control;
+    b.title = c.control ? '' : controlReason;
+  });
+  var note = $('controlNote');
+  note.textContent = c.control ? '' : controlReason;
+  note.classList.toggle('hidden', !!c.control);
+  $('btnScreenshot').disabled = !c.screen;
+  $('btnScreenshot').title = c.screen ? '' : 'Screen viewing is not available on this device.';
+  $('btnFiles').disabled = !c.files;
+  $('btnFiles').title = c.files ? 'Browse files on the device' : 'Files are not available on this device. Update the host app and allow file access.';
+  var hasCamera = !!(c.cameraFront || c.cameraBack);
+  $('btnCameraPanel').disabled = !hasCamera && !c.mic;
+  $('btnCameraPanel').title = hasCamera ? 'Device camera and microphone' : 'Camera is not available on this device.';
+  $('btnCamFront').disabled = !c.cameraFront;
+  $('btnCamFront').title = c.cameraFront ? '' : 'Front camera is not available on this device.';
+  $('btnCamBack').disabled = !c.cameraBack;
+  $('btnCamBack').title = c.cameraBack ? '' : 'Back camera is not available on this device.';
+  $('btnMic').disabled = !c.mic;
+  $('btnMic').title = c.mic ? 'Listen to the device microphone' : 'Microphone is not available on this device.';
+  $('btnMicStart').disabled = !c.mic;
+  // Unlock is always visible; disabled only while the device is offline.
+  $('btnUnlock').disabled = !!viewer.hostAway;
+  updateWaitingText();
+  $('btnUnlock').title = viewer.hostAway
+    ? 'Device is offline. Unlock will be available when it reconnects.'
+    : 'Wake the screen and unlock the device with its PIN or password';
+}
+function onHostAway(msg) {
+  if (msg.deviceId !== viewer.deviceId) return;
+  viewer.hostAway = true;
+  viewer.cameraLive = false; viewer.micLive = false;
+  updateCameraUI(); updateMicUI(); stopMicPlayback();
+  $('cameraImg').classList.add('hidden');
+  $('viewerWaiting').textContent = 'Device disconnected. Waiting for it to reconnect - the session will resume automatically...';
+  $('viewerWaiting').classList.remove('hidden');
+  applyCapabilities();
+  toast('Device disconnected. Waiting to reconnect...');
+}
+function onHostBack(msg) {
+  if (msg.deviceId !== viewer.deviceId) return;
+  viewer.hostAway = false;
+  if (msg.device) viewer.device = msg.device;
+  applyCapabilities();
+  setLocked(!!(viewer.device && viewer.device.locked));
+  viewer.frameW = 0; updateWaitingText();
+  toast('Device reconnected - session resumed.');
+}
+
+// ----- side panel -----
+function openSidePanel(which) {
+  $('sidePanel').classList.remove('hidden');
+  $('filesPanel').classList.toggle('hidden', which !== 'files');
+  $('cameraPanel').classList.toggle('hidden', which !== 'camera');
+  $('sidePanelTitle').textContent = which === 'files' ? 'Files' : 'Camera & Mic';
+  $('btnFiles').classList.toggle('active', which === 'files');
+  $('btnCameraPanel').classList.toggle('active', which === 'camera');
+  setTimeout(layoutScreen, 60);
+}
+function closeSidePanel() {
+  $('sidePanel').classList.add('hidden');
+  $('btnFiles').classList.remove('active');
+  $('btnCameraPanel').classList.remove('active');
+  setTimeout(layoutScreen, 60);
+}
+$('btnClosePanel').addEventListener('click', closeSidePanel);
+$('btnFiles').addEventListener('click', function () {
+  if (!$('sidePanel').classList.contains('hidden') && !$('filesPanel').classList.contains('hidden')) return closeSidePanel();
+  openSidePanel('files');
+  if (!fileState.loaded) listFiles(fileState.path);
+});
+$('btnCameraPanel').addEventListener('click', function () {
+  if (!$('sidePanel').classList.contains('hidden') && !$('cameraPanel').classList.contains('hidden')) return closeSidePanel();
+  openSidePanel('camera');
+});
+
+// ----- files -----
+var fileState = { path: '', entries: [], loaded: false, reqSeq: 0, downloads: {}, uploadReqId: null };
+function nextReqId() { return 'r' + (++fileState.reqSeq) + '-' + Date.now(); }
+function resetFilePanel() {
+  fileState = { path: '', entries: [], loaded: false, reqSeq: fileState.reqSeq, downloads: {}, uploadReqId: null };
+  $('fileList').innerHTML = '';
+  $('filePath').textContent = 'Home';
+  $('fileSearch').value = '';
+  fileError('');
+  transferProgress(null);
+}
+function fileError(msg) {
+  var e = $('fileError');
+  e.textContent = msg || '';
+  e.classList.toggle('hidden', !msg);
+}
+function transferProgress(label, pct) {
+  var box = $('transferBox');
+  if (label == null) { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
+  $('transferLabel').textContent = label;
+  $('transferBar').style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
+}
+function fmtSize(n) {
+  if (n == null) return '';
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  if (n < 1024 * 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+  return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+}
+function listFiles(path) {
+  fileError('');
+  $('fileList').innerHTML = '<p class="panel-note">Loading...</p>';
+  wsSend({ type: 'file_list', deviceId: viewer.deviceId, reqId: nextReqId(), path: path || '' });
+}
+function parentPath(p) {
+  if (!p) return '';
+  var trimmed = String(p).replace(/[\\/]+$/, '');
+  var i = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+  if (i < 0) return '';
+  if (i === 0) return trimmed.slice(0, 1);
+  return trimmed.slice(0, i);
+}
+function onFileListResult(msg) {
+  if (msg.deviceId !== viewer.deviceId) return;
+  fileState.loaded = true;
+  if (msg.error) { fileError(msg.error); $('fileList').innerHTML = ''; return; }
+  fileState.path = msg.path || '';
+  fileState.entries = Array.isArray(msg.entries) ? msg.entries : [];
+  $('filePath').textContent = fileState.path || 'Home';
+  renderFileList();
+}
+function renderFileList() {
+  var q = $('fileSearch').value.trim().toLowerCase();
+  var list = fileState.entries.filter(function (e) {
+    return !q || String(e.name || '').toLowerCase().indexOf(q) >= 0;
+  }).slice().sort(function (a, b) {
+    return (b.isDir - a.isDir) || String(a.name).localeCompare(String(b.name));
+  });
+  if (!list.length) {
+    $('fileList').innerHTML = '<p class="panel-note">' + (q ? 'No file matches your search.' : 'This folder is empty.') + '</p>';
+    return;
+  }
+  $('fileList').innerHTML = list.map(function (e, i) {
+    var meta = e.isDir ? 'Folder' : fmtSize(e.size);
+    if (e.mtime) meta += ' - ' + new Date(e.mtime).toLocaleString();
+    return '<div class="file-row">' +
+      '<span class="ficon">' + (e.isDir ? '&#128193;' : '&#128196;') + '</span>' +
+      '<div class="fmain"><div class="fname">' + esc(e.name) + '</div>' +
+      '<div class="fmeta">' + esc(meta) + '</div></div>' +
+      (e.isDir
+        ? '<button class="vbtn" data-open="' + i + '">Open</button>'
+        : '<button class="vbtn" data-download="' + i + '">Download</button>') +
+      '<button class="vbtn" data-rename="' + i + '">Rename</button>' +
+      '<button class="vbtn danger" data-delete="' + i + '">Delete</button>' +
+    '</div>';
+  }).join('');
+  // Keep the filtered list for click handling.
+  fileState.shown = list;
+}
+$('fileSearch').addEventListener('input', renderFileList);
+$('btnFileHome').addEventListener('click', function () { listFiles(''); });
+$('btnFileUp').addEventListener('click', function () { listFiles(parentPath(fileState.path)); });
+$('btnFileRefresh').addEventListener('click', function () { listFiles(fileState.path); });
+$('fileList').addEventListener('click', function (e) {
+  var btn = e.target.closest('button');
+  if (!btn || !fileState.shown) return;
+  var entry = null;
+  ['open', 'download', 'rename', 'delete'].forEach(function (k) {
+    if (btn.hasAttribute('data-' + k)) entry = fileState.shown[Number(btn.getAttribute('data-' + k))];
+  });
+  if (!entry) return;
+  if (btn.hasAttribute('data-open')) listFiles(entry.path);
+  else if (btn.hasAttribute('data-download')) {
+    var reqId = nextReqId();
+    fileState.downloads[reqId] = { name: entry.name, size: entry.size || 0, chunks: [], received: 0 };
+    transferProgress('Downloading ' + entry.name + '...', 0);
+    wsSend({ type: 'file_download', deviceId: viewer.deviceId, reqId: reqId, path: entry.path });
+  } else if (btn.hasAttribute('data-rename')) {
+    var newName = prompt('Rename "' + entry.name + '" to:', entry.name);
+    if (!newName || newName === entry.name) return;
+    wsSend({ type: 'file_rename', deviceId: viewer.deviceId, reqId: nextReqId(), path: entry.path, newName: newName });
+  } else if (btn.hasAttribute('data-delete')) {
+    if (!confirm('Delete "' + entry.name + '" from the device? This cannot be undone.')) return;
+    wsSend({ type: 'file_delete', deviceId: viewer.deviceId, reqId: nextReqId(), path: entry.path });
+  }
+});
+$('btnFileMkdir').addEventListener('click', function () {
+  var name = prompt('New folder name:');
+  if (!name) return;
+  wsSend({ type: 'file_mkdir', deviceId: viewer.deviceId, reqId: nextReqId(), path: fileState.path, name: name });
+});
+function b64ToBytes(b64) {
+  var bin = atob(b64 || '');
+  var arr = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return arr;
+}
+function bytesToB64(arr) {
+  var bin = '';
+  for (var i = 0; i < arr.length; i += 0x8000) {
+    bin += String.fromCharCode.apply(null, arr.subarray(i, i + 0x8000));
+  }
+  return btoa(bin);
+}
+function onDownloadStart(msg) {
+  if (msg.deviceId !== viewer.deviceId) return;
+  var dl = fileState.downloads[msg.reqId] || (fileState.downloads[msg.reqId] = { chunks: [], received: 0 });
+  dl.name = msg.name || dl.name || 'download';
+  dl.size = msg.size || dl.size || 0;
+  transferProgress('Downloading ' + dl.name + '...', 0);
+}
+function onDownloadChunk(msg) {
+  if (msg.deviceId !== viewer.deviceId) return;
+  var dl = fileState.downloads[msg.reqId];
+  if (!dl) return;
+  var bytes = b64ToBytes(msg.data);
+  dl.chunks[msg.seq || 0] = bytes;
+  dl.received += bytes.length;
+  transferProgress('Downloading ' + dl.name + ' - ' + fmtSize(dl.received) +
+    (dl.size ? ' of ' + fmtSize(dl.size) : ''), dl.size ? dl.received / dl.size * 100 : 0);
+}
+function onDownloadEnd(msg) {
+  if (msg.deviceId !== viewer.deviceId) return;
+  var dl = fileState.downloads[msg.reqId];
+  delete fileState.downloads[msg.reqId];
+  transferProgress(null);
+  if (msg.error) { fileError('Download failed: ' + msg.error); return; }
+  if (!dl) return;
+  var parts = [];
+  for (var i = 0; i < dl.chunks.length; i++) if (dl.chunks[i]) parts.push(dl.chunks[i]);
+  var url = URL.createObjectURL(new Blob(parts));
+  var a = document.createElement('a');
+  a.href = url; a.download = dl.name || 'download';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(function () { URL.revokeObjectURL(url); }, 5000);
+  toast('Downloaded ' + (dl.name || 'file') + '.');
+}
+function onFileResult(msg) {
+  if (msg.deviceId !== viewer.deviceId) return;
+  if (msg.reqId && msg.reqId === fileState.uploadReqId) fileState.uploadReqId = null;
+  transferProgress(null);
+  if (!msg.ok) { fileError(msg.error || 'File action failed on the device.'); return; }
+  fileError('');
+  toast('Done' + (msg.action ? ': ' + msg.action : '') + '.');
+  listFiles(fileState.path);
+}
+$('btnFileUpload').addEventListener('click', function () { $('fileUploadInput').click(); });
+$('fileUploadInput').addEventListener('change', function () {
+  var file = this.files && this.files[0];
+  this.value = '';
+  if (!file) return;
+  if (file.size > 50 * 1024 * 1024) { fileError('File is too large. Maximum upload size is 50 MB.'); return; }
+  var reqId = nextReqId();
+  fileState.uploadReqId = reqId;
+  fileError('');
+  wsSend({ type: 'file_upload_start', deviceId: viewer.deviceId, reqId: reqId, path: fileState.path, name: file.name, size: file.size });
+  file.arrayBuffer().then(function (buf) {
+    var all = new Uint8Array(buf);
+    var CHUNK = 64 * 1024;
+    var seq = 0;
+    function sendNext(offset) {
+      if (fileState.uploadReqId !== reqId) return; // cancelled / rejected
+      if (offset >= all.length) {
+        wsSend({ type: 'file_upload_end', deviceId: viewer.deviceId, reqId: reqId });
+        transferProgress('Uploading ' + file.name + ' - finishing...', 100);
+        return;
+      }
+      var part = all.subarray(offset, Math.min(all.length, offset + CHUNK));
+      wsSend({ type: 'file_upload_chunk', deviceId: viewer.deviceId, reqId: reqId, seq: seq++, data: bytesToB64(part) });
+      transferProgress('Uploading ' + file.name + ' - ' + fmtSize(Math.min(all.length, offset + CHUNK)) + ' of ' + fmtSize(all.length),
+        all.length ? Math.min(all.length, offset + CHUNK) / all.length * 100 : 100);
+      setTimeout(function () { sendNext(offset + CHUNK); }, 0);
+    }
+    sendNext(0);
+  }).catch(function () { fileError('Could not read that file in the browser.'); });
+});
+
+// ----- camera -----
+var lastCameraUrl = null;
+function updateCameraUI() {
+  $('cameraLive').classList.toggle('hidden', !viewer.cameraLive);
+  $('btnCameraPanel').classList.toggle('live', viewer.cameraLive);
+  $('btnCameraPanel').innerHTML = viewer.cameraLive ? '<span class="live-dot"></span>Camera' : 'Camera';
+}
+function startCamera(facing) {
+  wsSend({ type: 'camera_start', deviceId: viewer.deviceId, facing: facing });
+  viewer.cameraLive = true;
+  $('cameraLiveText').textContent = 'Camera live (' + facing + ')';
+  $('cameraImg').classList.remove('hidden');
+  updateCameraUI();
+  toast('Camera starting (' + facing + ')...');
+}
+function stopCamera() {
+  wsSend({ type: 'camera_stop', deviceId: viewer.deviceId });
+  viewer.cameraLive = false;
+  $('cameraImg').classList.add('hidden');
+  updateCameraUI();
+}
+$('btnCamFront').addEventListener('click', function () { startCamera('front'); });
+$('btnCamBack').addEventListener('click', function () { startCamera('back'); });
+$('btnCamStop').addEventListener('click', stopCamera);
+function onCameraFrame(msg) {
+  if (msg.deviceId !== viewer.deviceId || !viewer.cameraLive) return;
+  var url = URL.createObjectURL(new Blob([b64ToBytes(msg.data)], { type: 'image/jpeg' }));
+  var img = $('cameraImg');
+  img.onload = function () { if (lastCameraUrl) URL.revokeObjectURL(lastCameraUrl); lastCameraUrl = url; };
+  img.src = url;
+  img.classList.remove('hidden');
+}
+
+// ----- microphone (PCM16 mono playback, queued) -----
+var micCtx = null, micNextTime = 0;
+function updateMicUI() {
+  $('micLive').classList.toggle('hidden', !viewer.micLive);
+  $('btnMic').classList.toggle('live', viewer.micLive);
+  $('btnMic').innerHTML = viewer.micLive ? '<span class="live-dot"></span>Mic: On' : 'Mic: Off';
+}
+function startMic() {
+  var AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { toast('Audio playback is not available in this browser.'); return; }
+  if (!micCtx) micCtx = new AC();
+  if (micCtx.state === 'suspended') micCtx.resume();
+  micNextTime = 0;
+  wsSend({ type: 'mic_start', deviceId: viewer.deviceId });
+  viewer.micLive = true;
+  updateMicUI();
+  toast('Microphone starting...');
+}
+function stopMic() {
+  wsSend({ type: 'mic_stop', deviceId: viewer.deviceId });
+  viewer.micLive = false;
+  stopMicPlayback();
+  updateMicUI();
+}
+function stopMicPlayback() { micNextTime = 0; }
+$('btnMicStart').addEventListener('click', startMic);
+$('btnMicStop').addEventListener('click', stopMic);
+$('btnMic').addEventListener('click', function () { viewer.micLive ? stopMic() : startMic(); });
+function onMicChunk(msg) {
+  if (msg.deviceId !== viewer.deviceId || !viewer.micLive || !micCtx) return;
+  var bytes = b64ToBytes(msg.data);
+  var samples = Math.floor(bytes.length / 2);
+  if (!samples) return;
+  var rate = msg.sampleRate || 16000;
+  var buffer = micCtx.createBuffer(1, samples, rate);
+  var ch = buffer.getChannelData(0);
+  var view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  for (var i = 0; i < samples; i++) ch[i] = view.getInt16(i * 2, true) / 32768;
+  var src = micCtx.createBufferSource();
+  src.buffer = buffer;
+  src.connect(micCtx.destination);
+  var now = micCtx.currentTime;
+  if (micNextTime < now + 0.05) micNextTime = now + 0.05;
+  src.start(micNextTime);
+  micNextTime += buffer.duration;
+}
+
+// ----- lock / unlock -----
+// PIN/password are sent once to the device, cleared from the UI right
+// after sending, and never stored or logged anywhere.
+function setLocked(locked) {
+  viewer.locked = !!locked;
+  $('lockedTitle').textContent = viewer.locked ? 'Device locked' : 'Unlock device';
+  if (viewer.locked) $('lockedOverlay').classList.remove('hidden');
+  else {
+    $('lockedOverlay').classList.add('hidden');
+    viewer.pin = ''; renderPinDots();
+    $('unlockPassword').value = '';
+  }
+}
+function renderPinDots() {
+  $('pinDots').textContent = viewer.pin ? viewer.pin.split('').map(function () { return '●'; }).join('') : '○ ○ ○ ○';
+}
+$('pinPad').addEventListener('click', function (e) {
+  var btn = e.target.closest('[data-pin]');
+  if (!btn) return;
+  var v = btn.getAttribute('data-pin');
+  if (v === 'clear') viewer.pin = '';
+  else if (v === 'back') viewer.pin = viewer.pin.slice(0, -1);
+  else if (viewer.pin.length < 16) viewer.pin += v;
+  renderPinDots();
+});
+function openUnlockPanel() {
+  if (!viewer.deviceId) return;
+  if (viewer.hostAway) { toast('Device is offline. Unlock will be available when it reconnects.'); return; }
+  wsSend({ type: 'wake_screen', deviceId: viewer.deviceId });
+  $('lockedTitle').textContent = viewer.locked ? 'Device locked' : 'Unlock device';
+  $('lockedOverlay').classList.remove('hidden');
+  renderPinDots();
+}
+$('btnUnlock').addEventListener('click', openUnlockPanel);
+$('btnCloseUnlock').addEventListener('click', function () {
+  viewer.pin = ''; renderPinDots();
+  $('unlockPassword').value = '';
+  $('lockedOverlay').classList.add('hidden');
+});
+$('btnUnlockPin').addEventListener('click', function () {
+  if (!viewer.pin) { toast('Enter the device PIN first.'); return; }
+  wsSend({ type: 'unlock_pin', deviceId: viewer.deviceId, pin: viewer.pin });
+  viewer.pin = ''; renderPinDots();
+  toast('Unlock sent to device.');
+});
+$('btnUnlockPassword').addEventListener('click', function () {
+  var pw = $('unlockPassword').value;
+  if (!pw) { toast('Enter the device password first.'); return; }
+  wsSend({ type: 'unlock_password', deviceId: viewer.deviceId, password: pw });
+  $('unlockPassword').value = '';
+  toast('Unlock sent to device.');
+});
+$('unlockPassword').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter') $('btnUnlockPassword').click();
+});
+$('btnWakeScreen').addEventListener('click', function () {
+  wsSend({ type: 'wake_screen', deviceId: viewer.deviceId });
+  toast('Wake screen sent to device.');
+});
+renderPinDots();
 
 // ---------- boot ----------
 fetch('/api/health').then(function (r) { return r.json(); }).then(function (j) {

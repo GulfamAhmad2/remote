@@ -1,5 +1,5 @@
 'use strict';
-// Rayeen Remote v1.1.0 - adaptive quality engine.
+// Rayeen Remote v1.3.1 - adaptive quality engine.
 // Steps from best to weakest. In Auto mode the server steps down when frame
 // acknowledgements from the viewer get slow (slow network) and steps back up
 // only after several fast windows in a row (hysteresis, no flapping).
